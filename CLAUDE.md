@@ -62,6 +62,10 @@ App code lives under `src/` (`src/app`, `src/db`, `src/lib`, `src/proxy.ts`);
   transaction pooler, port 6543, `prepare:false`); client cached on
   `globalThis`. Relations are defined in `schema.ts` for nested reads
   (`db.query.*.findMany({ with })`) — ORM-only, no migration.
+- **Every table has row-level security on** (`.enableRLS()` in `schema.ts`),
+  with no policies: that closes Supabase's public API, which would otherwise
+  read and write the tables. The app connects as their owner and bypasses it.
+  New tables need it too.
 - **Mutations:** Server Actions, never `/api/*` routes (the one exception is
   a planned CSV export route handler in Phase 6). Every action starts with
   `requireSession()`. Reads are Server Components calling the DAL directly.
