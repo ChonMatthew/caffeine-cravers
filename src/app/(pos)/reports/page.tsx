@@ -380,7 +380,7 @@ export default async function ReportsPage({
                 <h3 className="rep-h3">Orders</h3>
                 <span className="rep-cap">
                   {dayOrders.length} order{dayOrders.length === 1 ? "" : "s"} · tap
-                  to reprint
+                  to reprint or delete
                 </span>
               </div>
               {dayOrders.length === 0 ? (

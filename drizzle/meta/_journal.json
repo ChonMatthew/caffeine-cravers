@@ -71,6 +71,13 @@
       "when": 1791173891659,
       "tag": "0009_rainy_korath",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797898897985,
+      "tag": "0010_peaceful_deathbird",
+      "breakpoints": true
     }
   ]
 }

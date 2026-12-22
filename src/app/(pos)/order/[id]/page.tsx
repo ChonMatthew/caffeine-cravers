@@ -6,6 +6,7 @@ import { formatCents } from "@/lib/money";
 import { formatFulfilment } from "@/lib/order";
 import type { CustomerReceiptData, ReceiptData } from "@/lib/receipt";
 
+import { DeleteOrder } from "./delete-order";
 import { OrderActions } from "./order-actions";
 
 // The order's lines, itemized with variation + note + line total. Shared so a
@@ -73,26 +74,28 @@ export default async function OrderDetailPage({
     })),
   };
 
-  // The optional customer copy — only buildable once paid (needs a real
-  // tendered/change, not the unpaid placeholders shown above).
-  const customerReceipt: CustomerReceiptData | null = paid
-    ? {
-        shopName: shop.name,
-        dailyNumber: order.dailyNumber,
-        refLabel: order.refLabel,
-        fulfilment: formatFulfilment(order.tableLabel),
-        dateStr: receiptDateFmt.format(order.createdAt),
-        lines: order.items.map((l) => ({
-          quantity: l.quantity,
-          itemName: l.itemName,
-          options: l.optionsSnapshot.map((o) => o.name),
-          unitPriceCents: l.unitPriceCents,
-        })),
-        totalCents: order.totalCents,
-        cashTenderedCents: order.cashTenderedCents ?? 0,
-        changeCents: order.changeCents ?? 0,
-      }
-    : null;
+  // The optional priced copy: a bill stamped UNPAID before payment, the
+  // customer copy with cash/change after it.
+  const customerReceipt: CustomerReceiptData = {
+    shopName: shop.name,
+    dailyNumber: order.dailyNumber,
+    refLabel: order.refLabel,
+    fulfilment: formatFulfilment(order.tableLabel),
+    dateStr: receiptDateFmt.format(order.createdAt),
+    lines: order.items.map((l) => ({
+      quantity: l.quantity,
+      itemName: l.itemName,
+      options: l.optionsSnapshot.map((o) => o.name),
+      unitPriceCents: l.unitPriceCents,
+    })),
+    totalCents: order.totalCents,
+    payment: paid
+      ? {
+          tenderedCents: order.cashTenderedCents ?? 0,
+          changeCents: order.changeCents ?? 0,
+        }
+      : null,
+  };
 
   return (
     <main className="flow">
@@ -140,6 +143,12 @@ export default async function OrderDetailPage({
           receipt={receipt}
           customerReceipt={customerReceipt}
           orderId={id}
+          paid={paid}
+        />
+        <DeleteOrder
+          orderId={id}
+          dailyNumber={order.dailyNumber}
+          totalCents={order.totalCents}
           paid={paid}
         />
       </div>

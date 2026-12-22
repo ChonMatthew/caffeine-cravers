@@ -108,8 +108,7 @@ describe("buildCustomerReceiptLines", () => {
       { quantity: 1, itemName: "Cappuccino", options: [], unitPriceCents: 700 },
     ],
     totalCents: 2700,
-    cashTenderedCents: 3000,
-    changeCents: 300,
+    payment: { tenderedCents: 3000, changeCents: 300 },
   };
 
   it("keeps every line within the 32-column width", () => {
@@ -148,5 +147,31 @@ describe("buildCustomerReceiptLines", () => {
         --------------------------------
         Thank you!"
       `);
+  });
+
+  it("stamps UNPAID, with no cash or change, when printed before payment", () => {
+    const lines = buildCustomerReceiptLines({ ...customerTicket, payment: null });
+    const text = lines.join("\n");
+    expect(text).not.toContain("Cash");
+    expect(text).not.toContain("Change");
+    for (const line of lines) {
+      expect(line.length).toBeLessThanOrEqual(RECEIPT_WIDTH);
+    }
+    expect(text).toMatchInlineSnapshot(`
+      "          BUKIT TINGGI
+      --------------------------------
+      Order #12             Ref #BT-31
+      Table 5
+      Sat 01 Aug  16:01
+      --------------------------------
+      2x Iced Latte           RM 20.00
+         Large
+      1x Cappuccino            RM 7.00
+      --------------------------------
+      TOTAL                   RM 27.00
+               *** UNPAID ***
+      --------------------------------
+      Thank you!"
+    `);
   });
 });

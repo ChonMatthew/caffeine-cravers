@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 
 import {
   createOrder,
@@ -9,6 +10,7 @@ import {
   markOrderPaid,
   replaceOrderLines,
   requireSession,
+  softDeleteOrder,
 } from "@/lib/dal";
 import {
   buildOrderLine,
@@ -172,4 +174,36 @@ export async function payOrder(input: {
       error: err instanceof Error ? err.message : "Payment failed.",
     };
   }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+// 'YYYY-MM-DD' in the stall's local day — the reports page's ?day= format.
+const localDayKey = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Kuala_Lumpur",
+});
+
+/**
+ * Delete an order, paid or unpaid, then go back to the list it came from:
+ * Recent for the last 24 hours, otherwise that day's report. Only returns on
+ * failure — redirecting from here (not the client) means the now-missing order
+ * page never re-renders as a 404 on the way out.
+ */
+export async function deleteOrder(orderId: string): Promise<{ error: string }> {
+  await requireSession();
+
+  let deleted: { createdAt: Date } | null;
+  try {
+    deleted = await softDeleteOrder(orderId);
+  } catch (err) {
+    console.error("deleteOrder failed", err);
+    return { error: "Could not delete the order. Try again." };
+  }
+  if (!deleted) return { error: "This order was already deleted." };
+
+  // Home, Recent and Report all show totals this order was part of.
+  revalidatePath("/", "layout");
+  const recent = Date.now() - deleted.createdAt.getTime() < DAY_MS;
+  redirect(
+    recent ? "/recent" : `/reports?day=${localDayKey.format(deleted.createdAt)}`,
+  );
 }

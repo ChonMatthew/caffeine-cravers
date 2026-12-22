@@ -149,7 +149,7 @@ export const orders = pgTable(
     refNo: integer("ref_no").notNull(),
     // Order lifecycle: 'unpaid' -> 'paid'. An order is persisted 'unpaid' the
     // moment it's placed (Phase 4); Phase 4.5 takes it to 'paid'. We never
-    // DELETE a sale. ('paid' is admitted by the check now so 4.5 only adds
+    // DELETE a sale's row — see deleted_at below. ('paid' is admitted by the check now so 4.5 only adds
     // columns, not another constraint migration.)
     status: text("status").notNull().default("unpaid"),
     totalCents: integer("total_cents").notNull(),
@@ -164,6 +164,11 @@ export const orders = pgTable(
     // Anti-double-charge: the client sends one key per cart; a retry with the
     // same key can't create a second order (enforced by the UNIQUE index).
     idempotencyKey: uuid("idempotency_key").notNull().unique(),
+    // Operator-deleted: non-null hides the order from every screen and report.
+    // The row stays because Ref # is max(ref_no)+1 and the daily number is a
+    // count — removing it would hand its Ref # to another order and renumber
+    // the rest of that day, so neither would match the tickets already printed.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }), // nullable
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

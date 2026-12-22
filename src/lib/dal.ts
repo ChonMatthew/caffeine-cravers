@@ -1,6 +1,6 @@
 import "server-only"; // never bundle the data layer into client code
 
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -361,6 +361,7 @@ export async function replaceOrderLines(
           eq(orders.id, id),
           eq(orders.shopId, shopId),
           eq(orders.status, "unpaid"),
+          isNull(orders.deletedAt),
         ),
       )
       .returning({ id: orders.id });
@@ -406,9 +407,34 @@ export async function markOrderPaid(
         eq(orders.id, id),
         eq(orders.shopId, shopId),
         eq(orders.status, "unpaid"),
+        isNull(orders.deletedAt),
       ),
     )
     .returning({ id: orders.id });
+  return rows[0] ?? null;
+}
+
+/**
+ * Delete an order (paid or unpaid) as far as the operator can see: it leaves
+ * Recent, the order screen and every report total. Soft on purpose — the row
+ * keeps holding its Ref # and daily number (see orders.deletedAt). Returns the
+ * order's created_at, or null if it's not this shop's or already deleted.
+ */
+export async function softDeleteOrder(
+  id: string,
+): Promise<{ createdAt: Date } | null> {
+  const { shopId } = await requireSession();
+  const rows = await db
+    .update(orders)
+    .set({ deletedAt: new Date() })
+    .where(
+      and(
+        eq(orders.id, id),
+        eq(orders.shopId, shopId),
+        isNull(orders.deletedAt),
+      ),
+    )
+    .returning({ createdAt: orders.createdAt });
   return rows[0] ?? null;
 }
 
@@ -421,20 +447,22 @@ export type OrderWithItems = Order & {
   refLabel: string;
 };
 
-/** One of this shop's orders, or null — another shop's order id is not found. */
+/** One of this shop's orders, or null — another shop's or a deleted one is not found. */
 export async function getOrderById(
   id: string,
 ): Promise<OrderWithItems | null> {
   const { shopId } = await requireSession();
   const row = await db.query.orders.findFirst({
-    where: (o, { and, eq }) => and(eq(o.id, id), eq(o.shopId, shopId)),
+    where: (o, { and, eq, isNull }) =>
+      and(eq(o.id, id), eq(o.shopId, shopId), isNull(o.deletedAt)),
     with: { items: true },
   });
   if (!row) return null;
 
   // Daily number = how many of this shop's orders on this order's local day
   // have a ref_no at or below this one. Stable (later orders never change it)
-  // and resets each day for free, without a stored counter.
+  // and resets each day for free, without a stored counter. Deleted orders are
+  // counted on purpose, so deleting #5 never turns a printed #6 into #5.
   const [{ n }] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(orders)
@@ -451,7 +479,7 @@ export async function getOrderById(
 
 // An order's per-day number, as a correlated subquery for list selects: how
 // many of the SAME shop's orders on the same local day have a ref_no at or
-// below it.
+// below it. Deleted orders still count (same reason as in getOrderById).
 // NOTE: reference the OUTER order's columns as literal `orders.<col>`, not
 // ${orders.createdAt}. On a single-table select Drizzle emits columns
 // unqualified ("ref_no"), which the correlated subquery then binds to its own
@@ -499,6 +527,7 @@ export async function getRecentOrders(): Promise<RecentOrderRow[]> {
     .where(
       and(
         eq(orders.shopId, shopId),
+        isNull(orders.deletedAt),
         sql`${orders.createdAt} >= now() - interval '24 hours'`,
       ),
     )
@@ -522,8 +551,18 @@ export async function getTodaySummary(): Promise<{
       paidCents: sql<number>`coalesce(sum(${orders.totalCents}) filter (where ${orders.status} = 'paid'), 0)::int`,
     })
     .from(orders)
-    .where(and(eq(orders.shopId, shopId), localToday));
+    .where(and(eq(orders.shopId, shopId), isNull(orders.deletedAt), localToday));
   return rows[0] ?? { orderCount: 0, paidCents: 0 };
+}
+
+// What every report counts: this shop's PAID orders, minus deleted ones. One
+// definition, so the day list, totals, chart and order log can't disagree.
+function countedSales(shopId: string) {
+  return and(
+    eq(orders.shopId, shopId),
+    eq(orders.status, "paid"),
+    isNull(orders.deletedAt),
+  );
 }
 
 // The stall-local day of an order as a 'YYYY-MM-DD' string. Reports bucket by
@@ -556,7 +595,7 @@ export async function getDailySales(): Promise<DailySalesRow[]> {
       revenueCents: sql<number>`coalesce(sum(${orders.totalCents}), 0)::int`,
     })
     .from(orders)
-    .where(and(eq(orders.shopId, shopId), eq(orders.status, "paid")))
+    .where(countedSales(shopId))
     .groupBy(sql`1`)
     .orderBy(sql`1 desc`);
 }
@@ -595,7 +634,7 @@ export async function getItemBreakdown(
     })
     .from(orderItems)
     .innerJoin(orders, eq(orderItems.orderId, orders.id))
-    .where(and(eq(orders.shopId, shopId), eq(orders.status, "paid"), dayMatch))
+    .where(and(countedSales(shopId), dayMatch))
     .groupBy(orderItems.itemName, orderItems.optionsSnapshot)
     .orderBy(
       sql`sum(${orderItems.quantity}) desc`,
@@ -638,7 +677,7 @@ export async function getReportSummary(
       takeawayCount: sql<number>`(count(*) filter (where ${orders.tableLabel} is null))::int`,
     })
     .from(orders)
-    .where(and(eq(orders.shopId, shopId), eq(orders.status, "paid"), dayMatch));
+    .where(and(countedSales(shopId), dayMatch));
 
   // Item count lives on the lines, so it needs the join.
   const [line] = await db
@@ -647,7 +686,7 @@ export async function getReportSummary(
     })
     .from(orderItems)
     .innerJoin(orders, eq(orderItems.orderId, orders.id))
-    .where(and(eq(orders.shopId, shopId), eq(orders.status, "paid"), dayMatch));
+    .where(and(countedSales(shopId), dayMatch));
 
   return {
     paidOrders: agg?.paidOrders ?? 0,
@@ -687,7 +726,7 @@ export async function getHourlyBreakdown(
       revenueCents: sql<number>`coalesce(sum(${orders.totalCents}), 0)::int`,
     })
     .from(orders)
-    .where(and(eq(orders.shopId, shopId), eq(orders.status, "paid"), dayMatch))
+    .where(and(countedSales(shopId), dayMatch))
     .groupBy(sql`1`)
     .orderBy(sql`1`);
 }
@@ -729,6 +768,6 @@ export async function getOrdersForDay(
       )`,
     })
     .from(orders)
-    .where(and(eq(orders.shopId, shopId), eq(orders.status, "paid"), dayMatch))
+    .where(and(countedSales(shopId), dayMatch))
     .orderBy(asc(orders.refNo));
 }

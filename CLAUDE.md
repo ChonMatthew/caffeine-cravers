@@ -86,6 +86,12 @@ App code lives under `src/` (`src/app`, `src/db`, `src/lib`, `src/proxy.ts`);
   hard-deleted (keeps their variation config and reads clean). Options may be
   hard-deleted (nothing references them — lines are snapshotted) or hidden via
   `is_active`.
+- **Soft delete for orders:** the operator can delete any order (paid or
+  unpaid) from its order screen. It sets `orders.deleted_at`; the row is never
+  removed, because Ref # is `max(ref_no)+1` and the daily number is a count —
+  a real delete would reuse/renumber them against tickets already printed. So
+  every order read filters `deleted_at IS NULL`, **except** those two numbering
+  queries, which must keep counting deleted rows.
 - **Shop scoping is a hard divide, enforced in the DAL.** `items` and
   `orders` carry `shop_id`; option groups/options inherit it via their item,
   order lines via their order. Every DAL read and write filters by the
@@ -105,7 +111,8 @@ Vitest, node environment, pure functions only — no jsdom, no RTL, no E2E.
 Test `lib/money.ts`, `lib/order.ts`, `lib/escpos.ts`, `lib/receipt.ts`,
 `lib/report-text.ts`. The barista ticket never carries prices, payment, or
 the shop name; the operator-requested customer copy carries prices, cash
-footer, and the shop name as its banner. Do
+footer, and the shop name as its banner. Before payment that same copy prints
+as the bill, with an `*** UNPAID ***` stamp in place of the cash footer. Do
 **not** write tests for Server Actions, components, Drizzle queries, or
 anything touching `navigator.bluetooth` — not worth it for a single-operator
 tool.
