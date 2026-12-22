@@ -24,6 +24,7 @@ import {
   formatRef,
   type OptionSnapshot,
   type OrderLineDraft,
+  type PaymentMethod,
   type Station,
 } from "@/lib/order";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/session";
@@ -387,17 +388,23 @@ export async function replaceOrderLines(
 /**
  * Take an unpaid order to paid, in one conditional UPDATE. The `status = unpaid`
  * guard makes it safe against a double-pay / race: a second call updates zero
- * rows and returns null. Change is computed by the caller (server-side).
+ * rows and returns null. Change is computed by the caller (server-side);
+ * DuitNow has no tendered/change, so both are null.
  */
 export async function markOrderPaid(
   id: string,
-  data: { tenderedCents: number; changeCents: number },
+  data: {
+    method: PaymentMethod;
+    tenderedCents: number | null;
+    changeCents: number | null;
+  },
 ): Promise<{ id: string } | null> {
   const { shopId } = await requireSession();
   const rows = await db
     .update(orders)
     .set({
       status: "paid",
+      paymentMethod: data.method,
       cashTenderedCents: data.tenderedCents,
       changeCents: data.changeCents,
       paidAt: new Date(),
@@ -644,13 +651,16 @@ export async function getItemBreakdown(
 
 /**
  * Headline figures for the report dashboard — PAID orders only, for one local
- * day (`localDay`) or all-time (`null`). Cash figures back the drawer count:
- * `revenueCents` is what should be in the box; tendered − change reconciles to
- * it. Fulfilment counts split dine-in (table_label set) from takeaway (null).
+ * day (`localDay`) or all-time (`null`). Revenue splits into `cashCents` (what
+ * should be in the box; tendered − change reconciles to it) and `duitnowCents`
+ * (in the bank, never in the drawer). Fulfilment counts split dine-in
+ * (table_label set) from takeaway (null).
  */
 export type ReportSummary = {
   paidOrders: number;
   revenueCents: number;
+  cashCents: number;
+  duitnowCents: number;
   itemsSold: number;
   dineInCount: number;
   takeawayCount: number;
@@ -671,6 +681,8 @@ export async function getReportSummary(
     .select({
       paidOrders: sql<number>`count(*)::int`,
       revenueCents: sql<number>`coalesce(sum(${orders.totalCents}), 0)::int`,
+      cashCents: sql<number>`coalesce(sum(${orders.totalCents}) filter (where ${orders.paymentMethod} = 'cash'), 0)::int`,
+      duitnowCents: sql<number>`coalesce(sum(${orders.totalCents}) filter (where ${orders.paymentMethod} = 'duitnow'), 0)::int`,
       tenderedCents: sql<number>`coalesce(sum(${orders.cashTenderedCents}), 0)::int`,
       changeCents: sql<number>`coalesce(sum(${orders.changeCents}), 0)::int`,
       dineInCount: sql<number>`(count(*) filter (where ${orders.tableLabel} is not null))::int`,
@@ -691,6 +703,8 @@ export async function getReportSummary(
   return {
     paidOrders: agg?.paidOrders ?? 0,
     revenueCents: agg?.revenueCents ?? 0,
+    cashCents: agg?.cashCents ?? 0,
+    duitnowCents: agg?.duitnowCents ?? 0,
     tenderedCents: agg?.tenderedCents ?? 0,
     changeCents: agg?.changeCents ?? 0,
     dineInCount: agg?.dineInCount ?? 0,
@@ -736,6 +750,7 @@ export type DayOrderRow = {
   id: string;
   dailyNumber: number;
   tableLabel: string | null;
+  paymentMethod: PaymentMethod;
   itemCount: number;
   totalCents: number;
   createdAt: Date;
@@ -759,6 +774,7 @@ export async function getOrdersForDay(
     .select({
       id: orders.id,
       tableLabel: orders.tableLabel,
+      paymentMethod: orders.paymentMethod,
       totalCents: orders.totalCents,
       createdAt: orders.createdAt,
       dailyNumber: dailyNumberExpr,

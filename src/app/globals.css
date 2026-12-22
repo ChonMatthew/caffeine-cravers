@@ -1199,6 +1199,7 @@ a,
 .flow-secondary {
   display: flex;
   justify-content: center;
+  gap: 10px;
   margin-top: 14px;
 }
 .btn {
@@ -1260,6 +1261,16 @@ a,
 }
 
 /* ---- payment (cash keypad) ---- */
+.pay-method {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+.pay-method .dine-toggle button {
+  min-height: 48px;
+  min-width: 130px;
+  font-size: 14px;
+}
 .paygrid {
   display: grid;
   grid-template-columns: 1fr 1fr;

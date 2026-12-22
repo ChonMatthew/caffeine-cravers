@@ -255,6 +255,9 @@ export function reconstructCartState(
   return { lines: cartLines, tableLabel };
 }
 
+/** How an order was paid. Only cash goes in the drawer. */
+export type PaymentMethod = "cash" | "duitnow";
+
 /**
  * Change due for a cash payment, in cents. Pure + server-authoritative: the
  * amount tendered comes from the client, but the change is computed here and

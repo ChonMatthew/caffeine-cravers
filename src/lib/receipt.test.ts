@@ -108,7 +108,7 @@ describe("buildCustomerReceiptLines", () => {
       { quantity: 1, itemName: "Cappuccino", options: [], unitPriceCents: 700 },
     ],
     totalCents: 2700,
-    payment: { tenderedCents: 3000, changeCents: 300 },
+    payment: { method: "cash", tenderedCents: 3000, changeCents: 300 },
   };
 
   it("keeps every line within the 32-column width", () => {
@@ -147,6 +147,18 @@ describe("buildCustomerReceiptLines", () => {
         --------------------------------
         Thank you!"
       `);
+  });
+
+  it("shows DuitNow, with no cash or change, when paid by QR", () => {
+    const lines = buildCustomerReceiptLines({
+      ...customerTicket,
+      payment: { method: "duitnow" },
+    });
+    expect(lines).toContain("DuitNow QR              RM 27.00");
+    const text = lines.join("\n");
+    expect(text).not.toContain("Cash");
+    expect(text).not.toContain("Change");
+    expect(text).not.toContain("UNPAID");
   });
 
   it("stamps UNPAID, with no cash or change, when printed before payment", () => {

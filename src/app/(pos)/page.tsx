@@ -3,6 +3,14 @@ import Link from "next/link";
 import { getCurrentShop, getTodaySummary } from "@/lib/dal";
 import { formatCents } from "@/lib/money";
 
+// The hour in the stall's timezone — the server runs in UTC, so its own
+// getHours() would say "Good morning" until 8pm.
+const hourFmt = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kuala_Lumpur",
+  hour: "2-digit",
+  hourCycle: "h23",
+});
+
 // The home hub (req #1): pick a station. Not a redirect to /order — three big
 // destination keys plus a live day-strip. Server Component; reads today's
 // takings from the DAL (bucketed by the stall's local day).
@@ -12,7 +20,7 @@ export default async function HomePage() {
     getCurrentShop(),
   ]);
 
-  const hour = new Date().getHours();
+  const hour = Number(hourFmt.format(new Date()));
   const greeting =
     hour < 12 ? "Good morning." : hour < 18 ? "Good afternoon." : "Good evening.";
 

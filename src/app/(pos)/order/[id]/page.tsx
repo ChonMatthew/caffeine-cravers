@@ -58,6 +58,7 @@ export default async function OrderDetailPage({
   if (!order) notFound();
 
   const paid = order.status === "paid";
+  const duitnow = paid && order.paymentMethod === "duitnow";
 
   // The printed barista ticket — no prices, no payment (requirement change #1/#3).
   const receipt: ReceiptData = {
@@ -75,7 +76,7 @@ export default async function OrderDetailPage({
   };
 
   // The optional priced copy: a bill stamped UNPAID before payment, the
-  // customer copy with cash/change after it.
+  // customer copy showing how it was paid after it.
   const customerReceipt: CustomerReceiptData = {
     shopName: shop.name,
     dailyNumber: order.dailyNumber,
@@ -89,12 +90,15 @@ export default async function OrderDetailPage({
       unitPriceCents: l.unitPriceCents,
     })),
     totalCents: order.totalCents,
-    payment: paid
-      ? {
-          tenderedCents: order.cashTenderedCents ?? 0,
-          changeCents: order.changeCents ?? 0,
-        }
-      : null,
+    payment: !paid
+      ? null
+      : duitnow
+        ? { method: "duitnow" }
+        : {
+            method: "cash",
+            tenderedCents: order.cashTenderedCents ?? 0,
+            changeCents: order.changeCents ?? 0,
+          },
   };
 
   return (
@@ -110,10 +114,14 @@ export default async function OrderDetailPage({
         </div>
         <div className="sub">
           {formatFulfilment(order.tableLabel)} ·{" "}
-          {paid ? "Paid · print the ticket" : "Saved · not yet paid"}
+          {!paid
+            ? "Saved · not yet paid"
+            : duitnow
+              ? "Paid by DuitNow · print the ticket"
+              : "Paid · print the ticket"}
         </div>
 
-        {paid && (
+        {paid && !duitnow && (
           <>
             <div
               className="due change"
@@ -150,6 +158,7 @@ export default async function OrderDetailPage({
           dailyNumber={order.dailyNumber}
           totalCents={order.totalCents}
           paid={paid}
+          duitnow={duitnow}
         />
       </div>
     </main>

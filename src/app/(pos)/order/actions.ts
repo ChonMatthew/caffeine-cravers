@@ -82,8 +82,8 @@ export async function placeOrder(input: {
  * Replace the lines of an existing UNPAID order (edit-before-payment). Same
  * anti-tamper boundary as placeOrder: the client sends only ids + quantities +
  * notes and every line is RE-PRICED here from the catalog. Refuses once the
- * order is paid (nothing has printed for the barista before payment, so editing
- * an unpaid order is safe). No idempotency key — this is keyed by orderId, and
+ * order is paid. (If a pay-later ticket was already printed, the operator
+ * reprints it after the edit.) No idempotency key — this is keyed by orderId, and
  * replaceOrderLines is itself guarded by `status = unpaid`.
  */
 export async function editOrder(input: {
@@ -145,15 +145,18 @@ export async function editOrder(input: {
 export type PayOrderResult = { ok: true } | { ok: false; error: string };
 
 /**
- * Take an unpaid order to paid (Phase 4.5). The client sends only the cash
+ * Take an unpaid order to paid. For cash the client sends only the amount
  * tendered; the change is recomputed here from the order's stored total and the
- * tender is rejected if it's short. Idempotent: paying an already-paid order is
+ * tender is rejected if it's short. DuitNow is always the exact total, so there
+ * is nothing to send — the operator has checked the money arrived. Idempotent: paying an already-paid order is
  * a no-op success (a double-tap can't double-charge).
  */
-export async function payOrder(input: {
-  orderId: string;
-  tenderedCents: number;
-}): Promise<PayOrderResult> {
+export async function payOrder(
+  input: { orderId: string } & (
+    | { method: "cash"; tenderedCents: number }
+    | { method: "duitnow" }
+  ),
+): Promise<PayOrderResult> {
   await requireSession();
 
   const order = await getOrderById(input.orderId);
@@ -161,11 +164,16 @@ export async function payOrder(input: {
   if (order.status === "paid") return { ok: true }; // already settled
 
   try {
-    const changeCents = computeChangeCents(order.totalCents, input.tenderedCents);
-    const paid = await markOrderPaid(order.id, {
-      tenderedCents: input.tenderedCents,
-      changeCents,
-    });
+    const paid = await markOrderPaid(
+      order.id,
+      input.method === "duitnow"
+        ? { method: "duitnow", tenderedCents: null, changeCents: null }
+        : {
+            method: "cash",
+            tenderedCents: input.tenderedCents,
+            changeCents: computeChangeCents(order.totalCents, input.tenderedCents),
+          },
+    );
     if (!paid) return { ok: false, error: "Order was already paid." };
     return { ok: true };
   } catch (err) {

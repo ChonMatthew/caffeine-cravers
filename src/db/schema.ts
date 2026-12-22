@@ -12,7 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import type { OptionSnapshot, Station } from "@/lib/order";
+import type { OptionSnapshot, PaymentMethod, Station } from "@/lib/order";
 
 // --- shops: the two places the stall trades from ------------------------------
 // Two fixed rows (seeded by the migration): 'bukit-tinggi' and 'cheras'. Each
@@ -153,8 +153,14 @@ export const orders = pgTable(
     // columns, not another constraint migration.)
     status: text("status").notNull().default("unpaid"),
     totalCents: integer("total_cents").notNull(),
-    // Payment (Phase 4.5). Null until the order is paid. Cash only — the amount
-    // handed over and the change given back, both recomputed server-side.
+    // How it was paid; only meaningful once status is 'paid'. Defaults to 'cash'
+    // because every sale before DuitNow was added was recorded as cash.
+    paymentMethod: text("payment_method")
+      .$type<PaymentMethod>()
+      .notNull()
+      .default("cash"),
+    // Cash payments only: the amount handed over and the change given back, both
+    // recomputed server-side. Null until paid, and stays null for DuitNow.
     cashTenderedCents: integer("cash_tendered_cents"), // nullable
     changeCents: integer("change_cents"), // nullable
     paidAt: timestamp("paid_at", { withTimezone: true }), // nullable
@@ -176,6 +182,10 @@ export const orders = pgTable(
   (t) => [
     check("orders_total_nonneg", sql`${t.totalCents} >= 0`),
     check("orders_status_valid", sql`${t.status} in ('unpaid', 'paid')`),
+    check(
+      "orders_payment_method_valid",
+      sql`${t.paymentMethod} in ('cash', 'duitnow')`,
+    ),
     check(
       "orders_tendered_nonneg",
       sql`${t.cashTenderedCents} is null or ${t.cashTenderedCents} >= 0`,

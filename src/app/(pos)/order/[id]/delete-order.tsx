@@ -16,11 +16,13 @@ export function DeleteOrder({
   dailyNumber,
   totalCents,
   paid,
+  duitnow,
 }: {
   orderId: string;
   dailyNumber: number;
   totalCents: number;
   paid: boolean;
+  duitnow: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +72,7 @@ export function DeleteOrder({
             <h3>Delete order #{dailyNumber}?</h3>
             <p>
               {paid
-                ? `This order is paid. Deleting it takes ${formatCents(totalCents)} off the sales report and the expected cash in the drawer.`
+                ? `This order is paid. Deleting it takes ${formatCents(totalCents)} off the sales report${duitnow ? "" : " and the expected cash in the drawer"}.`
                 : `This order (${formatCents(totalCents)}) has not been paid. It will be removed from the list.`}
             </p>
             {error && (

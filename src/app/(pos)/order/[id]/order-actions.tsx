@@ -2,8 +2,9 @@
 
 // Client actions for the order detail screen. Two states:
 //   unpaid → Edit order + Make payment, plus an opt-in Print bill (priced,
-//            stamped UNPAID, for the customer). Still NO barista ticket —
-//            nothing goes to the barista until the order is paid.
+//            stamped UNPAID, for the customer) and Print ticket · pay later,
+//            for the occasional regular who drinks first and pays after.
+//            Payment-first is the norm, so both stay quiet.
 //   paid   → Print ticket (the barista's make-order; doubles as Reprint) + New
 //            order, plus an opt-in Print customer copy. Printing never gates
 //            anything: the order is already saved, so a printer that's off
@@ -134,7 +135,7 @@ export function OrderActions({
         )}
       </div>
 
-      {paid && msg && (
+      {msg && (
         <p
           className="stub-note"
           style={{ color: phase === "error" ? "var(--brick)" : "var(--jade)" }}
@@ -145,6 +146,16 @@ export function OrderActions({
       )}
 
       <div className="flow-secondary">
+        {!paid && (
+          <button
+            type="button"
+            className="mini"
+            onClick={print}
+            disabled={phase === "printing"}
+          >
+            {phase === "printing" ? "Printing…" : "Print ticket · pay later"}
+          </button>
+        )}
         <button
           type="button"
           className="mini"
