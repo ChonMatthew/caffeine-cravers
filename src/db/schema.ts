@@ -14,6 +14,11 @@ import {
 
 import type { OptionSnapshot, PaymentMethod, Station } from "@/lib/order";
 
+// Every table ends in .enableRLS(), with no policies on purpose. Supabase also
+// serves this database over its own public API; row-level security shuts that
+// door. The app is unaffected: it connects as the tables' owner, which bypasses
+// it. A new table needs .enableRLS() too, or it is open to that API.
+
 // --- shops: the two places the stall trades from ------------------------------
 // Two fixed rows (seeded by the migration): 'bukit-tinggi' and 'cheras'. Each
 // shop owns its own catalog and orders; nothing is shared across them. The slug
@@ -24,7 +29,7 @@ export const shops = pgTable("shops", {
   // Prefix on the shop's Ref # ("BT" -> "BT-12"). Unique so a printed Ref # can
   // never belong to both shops.
   refPrefix: text("ref_prefix").notNull().unique(),
-});
+}).enableRLS();
 
 // --- items: the menu catalog --------------------------------------------------
 export const items = pgTable(
@@ -57,7 +62,7 @@ export const items = pgTable(
     // Every catalog read filters by shop.
     index("items_shop_idx").on(t.shopId),
   ],
-);
+).enableRLS();
 
 // --- option_groups: per-item choice groups, e.g. "Size", "Temp" ---------------
 // A group belongs to one item and holds mutually-exclusive options (single-
@@ -76,7 +81,7 @@ export const optionGroups = pgTable(
   },
   // We always read a group by its item, so index that foreign key.
   (t) => [index("option_groups_item_idx").on(t.itemId)],
-);
+).enableRLS();
 
 // --- options: the choices inside a group, each nudging the price --------------
 // `price_delta_cents` ADDS to the item's base price (Large = +200). No order
@@ -95,7 +100,7 @@ export const options = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
   },
   (t) => [index("options_group_idx").on(t.groupId)],
-);
+).enableRLS();
 
 // --- relations: ORM-only wiring (no SQL/migration) ---------------------------
 // These let `db.query.items.findMany({ with: { optionGroups: … } })` fetch the
@@ -201,7 +206,7 @@ export const orders = pgTable(
     // One Ref # per shop, ever — also what serializes a (theoretical) race.
     unique("orders_shop_ref_no_unique").on(t.shopId, t.refNo),
   ],
-);
+).enableRLS();
 
 // --- order_items: the lines on an order --------------------------------------
 export const orderItems = pgTable(
@@ -236,7 +241,7 @@ export const orderItems = pgTable(
     check("order_items_qty_pos", sql`${t.quantity} > 0`),
     check("order_items_station_valid", sql`${t.station} in ('food', 'drink')`),
   ],
-);
+).enableRLS();
 
 // Order <-> lines wiring for nested reads (db.query.orders.findFirst({ with })).
 export const ordersRelations = relations(orders, ({ one, many }) => ({
