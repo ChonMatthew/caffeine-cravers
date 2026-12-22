@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 
+import { attempt } from "@/lib/connectivity";
 import { formatCents } from "@/lib/money";
 import type { CartState, SelectedOption } from "@/lib/order";
 import { useCart } from "@/lib/use-cart";
@@ -32,6 +33,7 @@ export type MenuItem = {
 
 const CAT_VARS = ["--cat-coffee", "--cat-cold", "--cat-pastry", "--cat-other"];
 const UNCATEGORISED = "Other";
+const NO_INTERNET = "No internet. The order is kept";
 
 /** "+2.00" / "+0.00" — the compact option-delta label on chips. */
 function delta(cents: number): string {
@@ -103,12 +105,16 @@ export function OrderTerminal({
       if (editing) {
         // Editing an existing unpaid order: replace its lines in place. Keyed by
         // orderId, so no idempotency key; the cart is ephemeral (nothing to reset).
-        const res = await editOrder({
-          orderId: editing.orderId,
-          tableLabel: cart.tableLabel,
-          lines,
-        });
-        if (res.ok) {
+        const res = await attempt(() =>
+          editOrder({
+            orderId: editing.orderId,
+            tableLabel: cart.tableLabel,
+            lines,
+          }),
+        );
+        if (!res) {
+          setPlaceError(NO_INTERNET);
+        } else if (res.ok) {
           router.push(`/order/${editing.orderId}`);
           router.refresh();
         } else {
@@ -117,12 +123,16 @@ export function OrderTerminal({
         return;
       }
 
-      const res = await placeOrder({
-        idempotencyKey: cart.getIdempotencyKey(),
-        tableLabel: cart.tableLabel,
-        lines,
-      });
-      if (res.ok) {
+      const res = await attempt(() =>
+        placeOrder({
+          idempotencyKey: cart.getIdempotencyKey(),
+          tableLabel: cart.tableLabel,
+          lines,
+        }),
+      );
+      if (!res) {
+        setPlaceError(NO_INTERNET);
+      } else if (res.ok) {
         cart.resetAfterPlace();
         router.push(`/order/${res.orderId}`);
       } else {

@@ -7,6 +7,7 @@
 
 import { useState, useTransition } from "react";
 
+import { attempt } from "@/lib/connectivity";
 import { formatCents } from "@/lib/money";
 
 import { deleteOrder } from "../actions";
@@ -33,8 +34,8 @@ export function DeleteOrder({
     setError(null);
     startDeleting(async () => {
       // On success the action redirects, so a result only ever means failure.
-      const res = await deleteOrder(orderId);
-      if (res?.error) setError(res.error);
+      const res = await attempt(() => deleteOrder(orderId));
+      setError(res ? res.error : "No internet. Try again when it's back.");
     });
   };
 

@@ -7,9 +7,21 @@
 // requireSession() — this is just chrome.
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  useRef,
+  useSyncExternalStore,
+  type FormEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
+import {
+  checkOnline,
+  recentlyOnline,
+  reportBlocked,
+  useConnectivity,
+} from "@/lib/connectivity";
 import { PrinterProvider } from "@/lib/printer-context";
 
 import { logout } from "./actions";
@@ -68,6 +80,61 @@ function Clock() {
   );
 }
 
+/**
+ * Stops links and forms from leaving the page when the server can't be reached:
+ * an offline navigation becomes a full page load that fails and closes the till.
+ * Catches every one from the shell, so no screen has to remember to. A tap
+ * right after a successful request passes straight through.
+ */
+function useOfflineGuard() {
+  const router = useRouter();
+  const busy = useRef(false);
+
+  async function guard(proceed: () => void) {
+    if (busy.current) return; // already checking an earlier tap
+    busy.current = true;
+    try {
+      if (await checkOnline()) proceed();
+      else reportBlocked();
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  return {
+    onClickCapture(e: MouseEvent) {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const link = (e.target as Element).closest<HTMLAnchorElement>("a[href]");
+      // New-tab links (the report export) leave the till open whatever happens.
+      if (!link || link.target === "_blank" || recentlyOnline()) return;
+      e.preventDefault(); // next/link skips its own navigation when prevented
+      const { pathname, search } = new URL(link.href);
+      void guard(() => router.push(pathname + search));
+    },
+    onSubmitCapture(e: FormEvent) {
+      if (recentlyOnline()) return;
+      e.preventDefault(); // React skips the form's action when prevented
+      const form = e.target as HTMLFormElement;
+      const { submitter } = e.nativeEvent as SubmitEvent;
+      // Re-submits through here, now recentlyOnline, so it goes through.
+      void guard(() => {
+        if (form.isConnected) form.requestSubmit(submitter);
+      });
+    },
+  };
+}
+
+function OfflineBanner() {
+  const { offline, blocked } = useConnectivity();
+  if (!offline) return null;
+  return (
+    <div className="offline-bar" role="alert">
+      <b>{blocked ? "That needs internet." : "No internet."}</b>{" "}
+      {"Stay on this page. Don't refresh or close it."}
+    </div>
+  );
+}
+
 export function PosShell({
   shopName,
   children,
@@ -76,10 +143,12 @@ export function PosShell({
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const { offline } = useConnectivity();
+  const guard = useOfflineGuard();
 
   return (
     <PrinterProvider>
-      <div className="app">
+      <div className="app" {...guard}>
         <header className="bar">
           <div className="brand">
             <svg className="reg" viewBox="0 0 24 24" aria-hidden>
@@ -118,7 +187,9 @@ export function PosShell({
             <PrinterButton />
             <Clock />
             <form action={logout}>
-              <button className="lock" title="Lock the till">
+              {/* Logging back in needs internet, so locking offline would shut
+                  the operator out. */}
+              <button className="lock" title="Lock the till" disabled={offline}>
                 <svg viewBox="0 0 24 24" aria-hidden>
                   <rect x="5" y="11" width="14" height="9" rx="2" />
                   <path d="M8 11V8a4 4 0 0 1 8 0v3" />
@@ -128,6 +199,7 @@ export function PosShell({
             </form>
           </div>
         </header>
+        <OfflineBanner />
         <div className="stage">{children}</div>
       </div>
     </PrinterProvider>

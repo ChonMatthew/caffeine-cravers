@@ -106,6 +106,11 @@ App code lives under `src/` (`src/app`, `src/db`, `src/lib`, `src/proxy.ts`);
   (`BT-12`, `CH-3`): `orders.ref_no` with `UNIQUE (shop_id, ref_no)`, no
   gaps within a shop, and the prefix keeps it unique across shops.
   `order_seq` is internal only — never printed or shown.
+- **Never navigate while offline.** An offline navigation becomes a full page
+  load that fails and closes the till. `pos-shell.tsx` guards every link and
+  form; a Server Action called from code goes through `attempt()` in
+  `lib/connectivity.ts`, which returns null when the server can't be reached.
+  Only wrap actions that are safe to repeat. Plan: `docs/offline-plan.md`.
 - **Printing never gates persistence.** Always save first, then print; print
   failure surfaces a Reprint link, it never blocks or rolls back the save.
 

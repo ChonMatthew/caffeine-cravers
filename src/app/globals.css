@@ -361,6 +361,18 @@ a,
 /* content region below the bar (each page's root). Scrolls when a page is
    taller than the frame (e.g. the verbose catalog); the bespoke POS screens
    (order/home) fill it exactly and scroll their own inner regions instead. */
+/* No-internet notice, on every screen until the server answers again. */
+.offline-bar {
+  padding: 12px 20px;
+  background: var(--marigold);
+  color: #17110e;
+  font-size: 16px;
+  text-align: center;
+}
+.lock:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 .stage {
   flex: 1;
   min-height: 0;

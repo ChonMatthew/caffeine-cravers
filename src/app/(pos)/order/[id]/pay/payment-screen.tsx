@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 
+import { attempt } from "@/lib/connectivity";
 import { formatCents } from "@/lib/money";
 import type { PaymentMethod } from "@/lib/order";
 
@@ -63,13 +64,20 @@ export function PaymentScreen({
     if (!ready || paying) return;
     setError(null);
     startPaying(async () => {
-      const res = await payOrder(
-        method === "duitnow"
-          ? { orderId, method }
-          : { orderId, method, tenderedCents: tendered },
+      const res = await attempt(() =>
+        payOrder(
+          method === "duitnow"
+            ? { orderId, method }
+            : { orderId, method, tenderedCents: tendered },
+        ),
       );
-      if (res.ok) router.push(`/order/${orderId}`);
-      else setError(res.error);
+      if (!res) {
+        setError("No internet. Stay here and tap Confirm payment again when it's back.");
+      } else if (res.ok) {
+        router.push(`/order/${orderId}`);
+      } else {
+        setError(res.error);
+      }
     });
   };
 

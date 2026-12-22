@@ -29,7 +29,9 @@ export type PlaceOrderResult =
  * The client sends only ids + quantities + notes. Every line is RE-PRICED here
  * from the catalog (buildOrderLine) and the total is summed server-side — a
  * tampered client price never reaches the DB. The idempotency key makes a retry
- * safe: it returns the existing order instead of creating a second one.
+ * safe: it returns the existing order instead of creating a second one. If the
+ * first reply was lost and the ticket was changed before the retry, that order is
+ * brought up to date, so nothing added since is silently dropped.
  */
 export async function placeOrder(input: {
   idempotencyKey: string;
@@ -63,12 +65,13 @@ export async function placeOrder(input: {
       0,
     );
 
-    const { id } = await createOrder({
+    const { id, created } = await createOrder({
       idempotencyKey: input.idempotencyKey,
       totalCents,
       tableLabel,
       lines: drafts,
     });
+    if (!created) await replaceOrderLines(id, { totalCents, tableLabel, lines: drafts });
     return { ok: true, orderId: id };
   } catch (err) {
     return {

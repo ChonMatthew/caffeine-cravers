@@ -1,6 +1,7 @@
 # Offline plan — keep selling when the internet drops
 
-Status: **proposed, nothing built** (2026-12-22). Builds on PR #2 (order
+Status: **Phases 0 and 1 built** (2026-12-22), Phases 2 and 3 not started. Phase 0's
+test page still has to be run on the real iPad. Builds on PR #2 (order
 delete, DuitNow, pay later), so merge that first.
 
 ## Goal
@@ -19,7 +20,7 @@ Printing is Bluetooth from the iPad to the printer, so it never needed the
 internet. For DuitNow the customer uses their own data, and the operator still
 needs a phone with signal to see the money arrive.
 
-## What happens today
+## What happened before Phase 1
 
 - **Place Order or Confirm payment while offline** shows "Something went
   wrong". The cart survives a failed Place Order. (Tested with simulated
@@ -52,7 +53,7 @@ returns. Orders already saved on the iPad should survive that; Phase 0 checks.
 
 Each phase is its own branch and is useful by itself.
 
-### Phase 0 — Test on the real iPad
+### Phase 0 — Test on the real iPad (page built, results pending)
 
 A temporary `/offline-test` page, in the style of `/print-test`. It answers:
 
@@ -61,7 +62,7 @@ A temporary `/offline-test` page, in the style of `/print-test`. It answers:
 - Does printing work in airplane mode with Bluetooth back on?
 - Does the page survive 30 minutes in the background?
 
-### Phase 1 — Stop losing the till
+### Phase 1 — Stop losing the till (built)
 
 - Offline banner on every screen, driven by failed requests as well as the
   browser's own signal (Wi-Fi with no internet still reports "online").
@@ -70,7 +71,9 @@ A temporary `/offline-test` page, in the style of `/print-test`. It answers:
 - Place Order and Confirm payment show "No internet, try again" and keep the
   order on screen.
 
-This doesn't let them sell offline, but it removes the crash. Small, low risk.
+This doesn't let them sell offline, but it removes the crash. It lives in
+`src/lib/connectivity.ts` and the guard in `pos-shell.tsx`. Not covered: the
+browser's own refresh and back buttons, which a page can't block.
 
 ### Phase 2 — Sell offline
 
