@@ -4,7 +4,7 @@ import { getOrderById } from "@/lib/dal";
 
 import { PaymentScreen } from "./payment-screen";
 
-// Cash payment screen for an unpaid order (Phase 4.5). Next 16: `params` is a
+// Payment screen (cash or DuitNow QR) for an unpaid order (Phase 4.5). Next 16: `params` is a
 // Promise. An already-paid order has nothing to pay, so bounce to its detail.
 export default async function PayPage({
   params,

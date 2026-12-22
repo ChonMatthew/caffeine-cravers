@@ -66,10 +66,11 @@ export function buildReportText(d: ReportTextInput): string {
   out.push(row("Items sold", String(d.summary.itemsSold)));
   out.push("");
 
-  out.push("CASH DRAWER");
-  out.push(row("Expected in drawer", formatCents(d.summary.revenueCents)));
+  out.push("PAYMENTS");
+  out.push(row("Expected in drawer", formatCents(d.summary.cashCents)));
   out.push(row("Cash tendered", formatCents(d.summary.tenderedCents)));
   out.push(row("Change given", `- ${formatCents(d.summary.changeCents)}`));
+  out.push(row("DuitNow QR (in the bank)", formatCents(d.summary.duitnowCents)));
   out.push("");
 
   out.push("FULFILMENT");

@@ -102,7 +102,8 @@ export function buildStationTicketLines(
 // guarantee callers rely on, and giving it an optional price field would
 // weaken that to a convention instead of a type. This one prints only when
 // the operator explicitly asks (never automatic, never station-split — it's
-// one copy of the whole order for the customer, not the kitchen).
+// one copy of the whole order for the customer, not the kitchen). It works
+// before payment too (`payment: null`), as the bill the customer pays from.
 // ============================================================================
 
 export type CustomerReceiptLine = {
@@ -120,8 +121,11 @@ export type CustomerReceiptData = {
   dateStr: string;
   lines: CustomerReceiptLine[];
   totalCents: number;
-  cashTenderedCents: number;
-  changeCents: number;
+  /** null = not paid yet: prints an UNPAID stamp instead of how it was paid. */
+  payment:
+    | { method: "cash"; tenderedCents: number; changeCents: number }
+    | { method: "duitnow" }
+    | null;
 };
 
 /** "text" centered in the full width (truncated if it's somehow longer). */
@@ -157,8 +161,15 @@ export function buildCustomerReceiptLines(data: CustomerReceiptData): string[] {
 
   out.push(divider);
   out.push(row("TOTAL", formatCents(data.totalCents)));
-  out.push(row("Cash", formatCents(data.cashTenderedCents)));
-  out.push(row("Change", formatCents(data.changeCents)));
+  if (data.payment?.method === "duitnow") {
+    out.push(row("DuitNow QR", formatCents(data.totalCents)));
+  } else if (data.payment) {
+    out.push(row("Cash", formatCents(data.payment.tenderedCents)));
+    out.push(row("Change", formatCents(data.payment.changeCents)));
+  } else {
+    // Stamped so a bill can't pass for proof of payment.
+    out.push(center("*** UNPAID ***"));
+  }
   out.push(divider);
   out.push("Thank you!");
   return out;

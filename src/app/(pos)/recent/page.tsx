@@ -64,8 +64,8 @@ export default async function RecentPage() {
         </span>
       </div>
       <p className="cat-sub">
-        Orders from the last 24 hours. Settle an unpaid one, or open a paid one
-        to reprint its ticket.
+        Orders from the last 24 hours. Settle an unpaid one, open a paid one to
+        reprint its ticket, or open any order to delete it.
       </p>
 
       {rows.length === 0 ? (

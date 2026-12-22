@@ -18,7 +18,7 @@ import { formatFulfilment } from "@/lib/order";
 // day in the DAL. The left rail lists each day (with a trend bar) plus an
 // all-time entry; picking one (?day=YYYY-MM-DD or ?day=all) renders the same
 // dashboard — headline figures, the hourly "Trading Day" chart, cash-drawer
-// reconciliation, fulfilment split, and the item breakdown. Next 16:
+// vs DuitNow split, fulfilment split, and the item breakdown. Next 16:
 // `searchParams` is a Promise. Server Component — reads the DAL directly.
 
 // A 'YYYY-MM-DD' local-date string → "Mon 04 Aug". Formatted in UTC so the plain
@@ -340,10 +340,10 @@ export default async function ReportsPage({
             {/* cash reconciliation + fulfilment, side by side */}
             <div className="rep-two">
               <section className="rep-block">
-                <h3 className="rep-h3">Cash drawer</h3>
+                <h3 className="rep-h3">Payments</h3>
                 <div className="cash-line big">
                   <span>Expected in drawer</span>
-                  <span className="mono">{formatCents(summary.revenueCents)}</span>
+                  <span className="mono">{formatCents(summary.cashCents)}</span>
                 </div>
                 <div className="cash-line">
                   <span>Cash tendered</span>
@@ -352,6 +352,10 @@ export default async function ReportsPage({
                 <div className="cash-line">
                   <span>Change given</span>
                   <span className="mono">− {formatCents(summary.changeCents)}</span>
+                </div>
+                <div className="cash-line">
+                  <span>DuitNow QR (in the bank)</span>
+                  <span className="mono">{formatCents(summary.duitnowCents)}</span>
                 </div>
               </section>
 
@@ -380,7 +384,7 @@ export default async function ReportsPage({
                 <h3 className="rep-h3">Orders</h3>
                 <span className="rep-cap">
                   {dayOrders.length} order{dayOrders.length === 1 ? "" : "s"} · tap
-                  to reprint
+                  to reprint or delete
                 </span>
               </div>
               {dayOrders.length === 0 ? (
@@ -395,6 +399,7 @@ export default async function ReportsPage({
                       </span>
                       <span className="ord-fulfil">
                         {formatFulfilment(o.tableLabel)}
+                        {o.paymentMethod === "duitnow" && " · DuitNow"}
                       </span>
                       <span className="ord-items">
                         {o.itemCount} item{o.itemCount === 1 ? "" : "s"}

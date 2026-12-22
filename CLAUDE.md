@@ -62,6 +62,10 @@ App code lives under `src/` (`src/app`, `src/db`, `src/lib`, `src/proxy.ts`);
   transaction pooler, port 6543, `prepare:false`); client cached on
   `globalThis`. Relations are defined in `schema.ts` for nested reads
   (`db.query.*.findMany({ with })`) — ORM-only, no migration.
+- **Every table has row-level security on** (`.enableRLS()` in `schema.ts`),
+  with no policies: that closes Supabase's public API, which would otherwise
+  read and write the tables. The app connects as their owner and bypasses it.
+  New tables need it too.
 - **Mutations:** Server Actions, never `/api/*` routes (the one exception is
   a planned CSV export route handler in Phase 6). Every action starts with
   `requireSession()`. Reads are Server Components calling the DAL directly.
@@ -86,6 +90,16 @@ App code lives under `src/` (`src/app`, `src/db`, `src/lib`, `src/proxy.ts`);
   hard-deleted (keeps their variation config and reads clean). Options may be
   hard-deleted (nothing references them — lines are snapshotted) or hidden via
   `is_active`.
+- **Soft delete for orders:** the operator can delete any order (paid or
+  unpaid) from its order screen. It sets `orders.deleted_at`; the row is never
+  removed, because Ref # is `max(ref_no)+1` and the daily number is a count —
+  a real delete would reuse/renumber them against tickets already printed. So
+  every order read filters `deleted_at IS NULL`, **except** those two numbering
+  queries, which must keep counting deleted rows.
+- **Two payment methods:** cash and DuitNow QR (`orders.payment_method`).
+  DuitNow is always the exact total (no tendered/change) and is confirmed by
+  the operator — there is no bank integration. Only cash counts towards
+  "Expected in drawer". Sales from before DuitNow was added all read as cash.
 - **Shop scoping is a hard divide, enforced in the DAL.** `items` and
   `orders` carry `shop_id`; option groups/options inherit it via their item,
   order lines via their order. Every DAL read and write filters by the
@@ -104,8 +118,12 @@ App code lives under `src/` (`src/app`, `src/db`, `src/lib`, `src/proxy.ts`);
 Vitest, node environment, pure functions only — no jsdom, no RTL, no E2E.
 Test `lib/money.ts`, `lib/order.ts`, `lib/escpos.ts`, `lib/receipt.ts`,
 `lib/report-text.ts`. The barista ticket never carries prices, payment, or
-the shop name; the operator-requested customer copy carries prices, cash
-footer, and the shop name as its banner. Do
+the shop name; the operator-requested customer copy carries prices, payment
+footer (cash + change, or DuitNow), and the shop name as its banner. Before
+payment that same copy prints as the bill, with an `*** UNPAID ***` stamp in
+place of the payment footer. The barista ticket normally prints after payment;
+an unpaid order can also print it ("pay later"), an occasional favour to
+regulars. Do
 **not** write tests for Server Actions, components, Drizzle queries, or
 anything touching `navigator.bluetooth` — not worth it for a single-operator
 tool.

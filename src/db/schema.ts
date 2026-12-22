@@ -12,7 +12,12 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import type { OptionSnapshot, Station } from "@/lib/order";
+import type { OptionSnapshot, PaymentMethod, Station } from "@/lib/order";
+
+// Every table ends in .enableRLS(), with no policies on purpose. Supabase also
+// serves this database over its own public API; row-level security shuts that
+// door. The app is unaffected: it connects as the tables' owner, which bypasses
+// it. A new table needs .enableRLS() too, or it is open to that API.
 
 // --- shops: the two places the stall trades from ------------------------------
 // Two fixed rows (seeded by the migration): 'bukit-tinggi' and 'cheras'. Each
@@ -24,7 +29,7 @@ export const shops = pgTable("shops", {
   // Prefix on the shop's Ref # ("BT" -> "BT-12"). Unique so a printed Ref # can
   // never belong to both shops.
   refPrefix: text("ref_prefix").notNull().unique(),
-});
+}).enableRLS();
 
 // --- items: the menu catalog --------------------------------------------------
 export const items = pgTable(
@@ -57,7 +62,7 @@ export const items = pgTable(
     // Every catalog read filters by shop.
     index("items_shop_idx").on(t.shopId),
   ],
-);
+).enableRLS();
 
 // --- option_groups: per-item choice groups, e.g. "Size", "Temp" ---------------
 // A group belongs to one item and holds mutually-exclusive options (single-
@@ -76,7 +81,7 @@ export const optionGroups = pgTable(
   },
   // We always read a group by its item, so index that foreign key.
   (t) => [index("option_groups_item_idx").on(t.itemId)],
-);
+).enableRLS();
 
 // --- options: the choices inside a group, each nudging the price --------------
 // `price_delta_cents` ADDS to the item's base price (Large = +200). No order
@@ -95,7 +100,7 @@ export const options = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
   },
   (t) => [index("options_group_idx").on(t.groupId)],
-);
+).enableRLS();
 
 // --- relations: ORM-only wiring (no SQL/migration) ---------------------------
 // These let `db.query.items.findMany({ with: { optionGroups: … } })` fetch the
@@ -149,12 +154,18 @@ export const orders = pgTable(
     refNo: integer("ref_no").notNull(),
     // Order lifecycle: 'unpaid' -> 'paid'. An order is persisted 'unpaid' the
     // moment it's placed (Phase 4); Phase 4.5 takes it to 'paid'. We never
-    // DELETE a sale. ('paid' is admitted by the check now so 4.5 only adds
+    // DELETE a sale's row — see deleted_at below. ('paid' is admitted by the check now so 4.5 only adds
     // columns, not another constraint migration.)
     status: text("status").notNull().default("unpaid"),
     totalCents: integer("total_cents").notNull(),
-    // Payment (Phase 4.5). Null until the order is paid. Cash only — the amount
-    // handed over and the change given back, both recomputed server-side.
+    // How it was paid; only meaningful once status is 'paid'. Defaults to 'cash'
+    // because every sale before DuitNow was added was recorded as cash.
+    paymentMethod: text("payment_method")
+      .$type<PaymentMethod>()
+      .notNull()
+      .default("cash"),
+    // Cash payments only: the amount handed over and the change given back, both
+    // recomputed server-side. Null until paid, and stays null for DuitNow.
     cashTenderedCents: integer("cash_tendered_cents"), // nullable
     changeCents: integer("change_cents"), // nullable
     paidAt: timestamp("paid_at", { withTimezone: true }), // nullable
@@ -164,6 +175,11 @@ export const orders = pgTable(
     // Anti-double-charge: the client sends one key per cart; a retry with the
     // same key can't create a second order (enforced by the UNIQUE index).
     idempotencyKey: uuid("idempotency_key").notNull().unique(),
+    // Operator-deleted: non-null hides the order from every screen and report.
+    // The row stays because Ref # is max(ref_no)+1 and the daily number is a
+    // count — removing it would hand its Ref # to another order and renumber
+    // the rest of that day, so neither would match the tickets already printed.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }), // nullable
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -171,6 +187,10 @@ export const orders = pgTable(
   (t) => [
     check("orders_total_nonneg", sql`${t.totalCents} >= 0`),
     check("orders_status_valid", sql`${t.status} in ('unpaid', 'paid')`),
+    check(
+      "orders_payment_method_valid",
+      sql`${t.paymentMethod} in ('cash', 'duitnow')`,
+    ),
     check(
       "orders_tendered_nonneg",
       sql`${t.cashTenderedCents} is null or ${t.cashTenderedCents} >= 0`,
@@ -186,7 +206,7 @@ export const orders = pgTable(
     // One Ref # per shop, ever — also what serializes a (theoretical) race.
     unique("orders_shop_ref_no_unique").on(t.shopId, t.refNo),
   ],
-);
+).enableRLS();
 
 // --- order_items: the lines on an order --------------------------------------
 export const orderItems = pgTable(
@@ -221,7 +241,7 @@ export const orderItems = pgTable(
     check("order_items_qty_pos", sql`${t.quantity} > 0`),
     check("order_items_station_valid", sql`${t.station} in ('food', 'drink')`),
   ],
-);
+).enableRLS();
 
 // Order <-> lines wiring for nested reads (db.query.orders.findFirst({ with })).
 export const ordersRelations = relations(orders, ({ one, many }) => ({

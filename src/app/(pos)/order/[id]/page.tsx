@@ -6,6 +6,7 @@ import { formatCents } from "@/lib/money";
 import { formatFulfilment } from "@/lib/order";
 import type { CustomerReceiptData, ReceiptData } from "@/lib/receipt";
 
+import { DeleteOrder } from "./delete-order";
 import { OrderActions } from "./order-actions";
 
 // The order's lines, itemized with variation + note + line total. Shared so a
@@ -57,6 +58,7 @@ export default async function OrderDetailPage({
   if (!order) notFound();
 
   const paid = order.status === "paid";
+  const duitnow = paid && order.paymentMethod === "duitnow";
 
   // The printed barista ticket — no prices, no payment (requirement change #1/#3).
   const receipt: ReceiptData = {
@@ -73,26 +75,31 @@ export default async function OrderDetailPage({
     })),
   };
 
-  // The optional customer copy — only buildable once paid (needs a real
-  // tendered/change, not the unpaid placeholders shown above).
-  const customerReceipt: CustomerReceiptData | null = paid
-    ? {
-        shopName: shop.name,
-        dailyNumber: order.dailyNumber,
-        refLabel: order.refLabel,
-        fulfilment: formatFulfilment(order.tableLabel),
-        dateStr: receiptDateFmt.format(order.createdAt),
-        lines: order.items.map((l) => ({
-          quantity: l.quantity,
-          itemName: l.itemName,
-          options: l.optionsSnapshot.map((o) => o.name),
-          unitPriceCents: l.unitPriceCents,
-        })),
-        totalCents: order.totalCents,
-        cashTenderedCents: order.cashTenderedCents ?? 0,
-        changeCents: order.changeCents ?? 0,
-      }
-    : null;
+  // The optional priced copy: a bill stamped UNPAID before payment, the
+  // customer copy showing how it was paid after it.
+  const customerReceipt: CustomerReceiptData = {
+    shopName: shop.name,
+    dailyNumber: order.dailyNumber,
+    refLabel: order.refLabel,
+    fulfilment: formatFulfilment(order.tableLabel),
+    dateStr: receiptDateFmt.format(order.createdAt),
+    lines: order.items.map((l) => ({
+      quantity: l.quantity,
+      itemName: l.itemName,
+      options: l.optionsSnapshot.map((o) => o.name),
+      unitPriceCents: l.unitPriceCents,
+    })),
+    totalCents: order.totalCents,
+    payment: !paid
+      ? null
+      : duitnow
+        ? { method: "duitnow" }
+        : {
+            method: "cash",
+            tenderedCents: order.cashTenderedCents ?? 0,
+            changeCents: order.changeCents ?? 0,
+          },
+  };
 
   return (
     <main className="flow">
@@ -107,10 +114,14 @@ export default async function OrderDetailPage({
         </div>
         <div className="sub">
           {formatFulfilment(order.tableLabel)} ·{" "}
-          {paid ? "Paid · print the ticket" : "Saved · not yet paid"}
+          {!paid
+            ? "Saved · not yet paid"
+            : duitnow
+              ? "Paid by DuitNow · print the ticket"
+              : "Paid · print the ticket"}
         </div>
 
-        {paid && (
+        {paid && !duitnow && (
           <>
             <div
               className="due change"
@@ -141,6 +152,13 @@ export default async function OrderDetailPage({
           customerReceipt={customerReceipt}
           orderId={id}
           paid={paid}
+        />
+        <DeleteOrder
+          orderId={id}
+          dailyNumber={order.dailyNumber}
+          totalCents={order.totalCents}
+          paid={paid}
+          duitnow={duitnow}
         />
       </div>
     </main>

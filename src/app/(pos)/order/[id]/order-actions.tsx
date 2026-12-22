@@ -1,8 +1,10 @@
 "use client";
 
 // Client actions for the order detail screen. Two states:
-//   unpaid → Edit order + Make payment (NO printing — nothing goes to the
-//            barista until the order is paid).
+//   unpaid → Edit order + Make payment, plus an opt-in Print bill (priced,
+//            stamped UNPAID, for the customer) and Print ticket · pay later,
+//            for the occasional regular who drinks first and pays after.
+//            Payment-first is the norm, so both stay quiet.
 //   paid   → Print ticket (the barista's make-order; doubles as Reprint) + New
 //            order, plus an opt-in Print customer copy. Printing never gates
 //            anything: the order is already saved, so a printer that's off
@@ -14,7 +16,7 @@
 // a second physical printer exists, routing each job to its own connection is
 // a change to printer-context + this loop, not to the split logic itself.
 //
-// The customer copy is a separate, manual action — never automatic, never
+// The bill / customer copy is a separate, manual action — never automatic, never
 // station-split — so the kitchen/barista flow stays exactly what it was
 // rebuilt to be; a customer who wants a priced copy is the exception, not
 // the default.
@@ -42,7 +44,7 @@ export function OrderActions({
   paid,
 }: {
   receipt: ReceiptData;
-  customerReceipt: CustomerReceiptData | null;
+  customerReceipt: CustomerReceiptData;
   orderId: string;
   paid: boolean;
 }) {
@@ -87,7 +89,6 @@ export function OrderActions({
   }
 
   async function printCustomerCopy() {
-    if (!customerReceipt) return;
     if (printer.status !== "connected") {
       setCopyPhase("error");
       setCopyMsg(notConnectedMsg);
@@ -134,7 +135,7 @@ export function OrderActions({
         )}
       </div>
 
-      {paid && msg && (
+      {msg && (
         <p
           className="stub-note"
           style={{ color: phase === "error" ? "var(--brick)" : "var(--jade)" }}
@@ -144,20 +145,32 @@ export function OrderActions({
         </p>
       )}
 
-      {paid && customerReceipt && (
-        <div className="flow-secondary">
+      <div className="flow-secondary">
+        {!paid && (
           <button
             type="button"
             className="mini"
-            onClick={printCustomerCopy}
-            disabled={copyPhase === "printing"}
+            onClick={print}
+            disabled={phase === "printing"}
           >
-            {copyPhase === "printing" ? "Printing…" : "Print customer copy"}
+            {phase === "printing" ? "Printing…" : "Print ticket · pay later"}
           </button>
-        </div>
-      )}
+        )}
+        <button
+          type="button"
+          className="mini"
+          onClick={printCustomerCopy}
+          disabled={copyPhase === "printing"}
+        >
+          {copyPhase === "printing"
+            ? "Printing…"
+            : paid
+              ? "Print customer copy"
+              : "Print bill"}
+        </button>
+      </div>
 
-      {paid && copyMsg && (
+      {copyMsg && (
         <p
           className="stub-note"
           style={{ color: copyPhase === "error" ? "var(--brick)" : "var(--jade)" }}

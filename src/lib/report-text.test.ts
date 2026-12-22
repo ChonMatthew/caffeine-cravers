@@ -9,7 +9,9 @@ const base: ReportTextInput = {
   isAll: false,
   summary: {
     paidOrders: 7,
-    revenueCents: 6700,
+    revenueCents: 7900,
+    cashCents: 6700,
+    duitnowCents: 1200,
     itemsSold: 8,
     dineInCount: 2,
     takeawayCount: 5,
@@ -36,10 +38,12 @@ describe("buildReportText", () => {
     expect(text).toContain("CAFFEINE CRAVERS — BUKIT TINGGI — SALES REPORT");
     expect(text).toContain("Mon 04 Aug 2026");
     expect(text).toContain("Revenue");
-    expect(text).toContain("RM 67.00"); // revenue
+    expect(text).toContain("RM 79.00"); // revenue
     expect(text).toContain("Avg ticket");
-    expect(text).toContain("RM 9.57"); // 6700 / 7 rounded
-    expect(text).toContain("Expected in drawer");
+    expect(text).toContain("RM 11.29"); // 7900 / 7 rounded
+    // The drawer holds cash only — DuitNow is listed apart from it.
+    expect(text).toMatch(/Expected in drawer +RM 67\.00/);
+    expect(text).toMatch(/DuitNow QR \(in the bank\) +RM 12\.00/);
     expect(text).toContain("- RM 48.00"); // change given
     expect(text).toContain("BY HOUR");
     expect(text).toContain("16:00");
@@ -62,6 +66,8 @@ describe("buildReportText", () => {
       summary: {
         paidOrders: 0,
         revenueCents: 0,
+        cashCents: 0,
+        duitnowCents: 0,
         itemsSold: 0,
         dineInCount: 0,
         takeawayCount: 0,

@@ -7,8 +7,7 @@ import { OrderTerminal, type MenuItem } from "../../order-terminal";
 
 // Edit an UNPAID order before payment (requirement change #2). Same till as a
 // new order, but seeded from the saved lines and saving back in place. A paid
-// order has nothing to edit (the barista ticket is already out), so bounce to
-// its detail. Next 16: `params` is a Promise.
+// order can't be edited (the money is already settled), so bounce to its detail. Next 16: `params` is a Promise.
 export default async function EditOrderPage({
   params,
 }: {
